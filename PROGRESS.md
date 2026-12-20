@@ -41,93 +41,115 @@
 
 ## Feature 0 — Foundation, Naming, Docker & Dependencies
 
-- [x] **0.1 `[EXPLAIN]`** Project Layout, Naming & `src/lib.rs`
-- [ ] **0.2 `[BUILD]`** Align Folder Structure & Module Skeleton (`controllers/`, `services/`, `queue/worker/`, `src/lib.rs`)
-- [ ] **0.3 `[DOCS]`** Update `ARCHITECTURE.md` (Conventions & Resolved Decisions)
-- [ ] **0.4 `[BUILD]`** Docker Compose & `.env.example` *(requires user approval before creating infra files)*
-- [ ] **0.5 `[BUILD]`** Add Latest Stable Dependencies to `Cargo.toml`
-- [ ] **0.6 `[DOCS]`** Write `README.md` (Overview, Docker Commands & Plain-English Dependency Guide)
-- [ ] **0.7 `[EXPLAIN]`** Consistent Client Response & Error Design
-- [ ] **0.8 `[BUILD]`** Config (`src/config.rs`), Errors (`src/errors/`) & Structured JSON Logging
+| Phase | Done | Type | Title | Summary |
+| :--- | :---: | :--- | :--- | :--- |
+| **0.1** | [x] | `[EXPLAIN]` | **Project Layout, Naming & `src/lib.rs`** | Explain why plural `controllers/` + `services/` + nested `queue/worker/` matches Rust module & REST conventions, why `src/lib.rs` helps integration tests in `tests/`, and how Edition 2024 one-way layer boundaries work. |
+| **0.2** | [ ] | `[BUILD]` | **Align Folder Structure & Skeleton** | Rename `src/controller/` → `src/controllers/`, `src/service/` → `src/services/`, `src/worker/` → `src/queue/worker/`. Add `mod.rs` stubs and thin `src/lib.rs`. |
+| **0.3** | [ ] | `[DOCS]` | **Update `ARCHITECTURE.md` (Conventions & Decisions)** | Timeline update aligning `ARCHITECTURE.md` with: `updated_at` on all 5 tables, `CHECK` status constraint, `UNIQUE (event_id, endpoint_id)`, `total_attempt_count` + monotonic `attempt_number`, retry policy (`408`/`429`/`5xx`), `X-Delivery-Id`, 6 tiered RabbitMQ retry queues, `src/lib.rs`, `src/bin/seed_tenant.rs`, and Docker Compose prod model. |
+| **0.4** | [ ] | `[BUILD]` | **Docker Compose & Env Template** | Add production-ready `docker-compose.yml` (latest stable PostgreSQL + RabbitMQ with management UI, healthchecks, named volumes, restart policies, env-driven credentials) and `.env.example`. *(Ask approval before writing infra files per global rule #4.)* |
+| **0.5** | [ ] | `[BUILD]` | **Add Latest Stable Dependencies to `Cargo.toml`** | Pin latest stable compatible versions of: `axum`, `tokio`, `tower`, `tower-http`, `sqlx`, `lapin`, `futures-util`, `reqwest` (rustls), `serde`, `serde_json`, `uuid`, `chrono`, `sha2`, `hmac`, `hex`, `rand`, `subtle`, `thiserror`, `dotenvy`, `url`, `tracing`, `tracing-subscriber`, `tokio-util`, and dev-dep `wiremock`. Verify `cargo check --all-targets`. |
+| **0.6** | [ ] | `[DOCS]` | **Write `README.md` Dependency Guide** | Create `README.md` explaining the project overview, local/prod Docker commands, and a **simple-English table covering every single crate** in `Cargo.toml` (what it does and why we picked it over alternatives). |
+| **0.7** | [ ] | `[EXPLAIN]` | **Consistent Client Response & Error Design** | Explain the standardized JSON success/error envelope, HTTP status code mapping (`200`, `201`, `202`, `400`, `401`, `404`, `409`, `413`, `422`, `500`, `503`), `X-Request-Id` tracing, and why raw SQL/broker errors must never leak to clients. |
+| **0.8** | [ ] | `[BUILD]` | **Config, Errors & Structured JSON Logging** | Implement `src/config.rs` (typed validation + redacted `Debug`), `src/errors/app_error.rs` (standard JSON error envelope via `IntoResponse`), and `tracing_subscriber` JSON setup. Add unit tests for validation, redaction, and HTTP status mapping. |
 
 ## Feature 1 — Database Schema, Migrations & Pool
 
-- [ ] **1.1 `[EXPLAIN]`** Schema Deep Dive & Replay Counter Math (`attempt_count` vs `total_attempt_count`)
-- [ ] **1.2 `[BUILD]`** Migration `0001_create_tenants` (`.up.sql` & `.down.sql`)
-- [ ] **1.3 `[BUILD]`** Migration `0002_create_endpoints` (with GIN index on `subscribed_events`)
-- [ ] **1.4 `[BUILD]`** Migration `0003_create_events` (with `UNIQUE (tenant_id, idempotency_key)`)
-- [ ] **1.5 `[BUILD]`** Migration `0004_create_deliveries` (with `CHECK`, `total_attempt_count`, `UNIQUE (event_id, endpoint_id)`)
-- [ ] **1.6 `[BUILD]`** Migration `0005_create_delivery_attempts` (with `UNIQUE (delivery_id, attempt_number)`)
-- [ ] **1.7 `[BUILD]`** PostgreSQL Pool (`src/db/pool.rs`), DB Models & `UP -> DOWN -> UP` Migration Test
-- [ ] **1.8 `[EXPLAIN]`** Tenant Seeding & API Key Lifecycle
-- [ ] **1.9 `[BUILD]`** Seed Tenant CLI (`src/bin/seed_tenant.rs`)
-- [ ] **1.10 `[DOCS]`** Update `README.md` (Schema, Replay Counters & API Key Architecture)
+| Phase | Done | Type | Title | Summary |
+| :--- | :---: | :--- | :--- | :--- |
+| **1.1** | [ ] | `[EXPLAIN]` | **Schema Deep Dive & Replay Counter Math** | Explain why `TIMESTAMPTZ` UTC everywhere, `TEXT` + `CHECK` vs Postgres `ENUM`, GIN index for `TEXT[]` event matching, `UNIQUE (event_id, endpoint_id)` for idempotent fan-out, and how `attempt_count` (reset on replay) works alongside `total_attempt_count` (lifetime total never lost). |
+| **1.2** | [ ] | `[BUILD]` | **Migration `0001_create_tenants`** | Paired `.up.sql` & `.down.sql` with header Description/Summary, `id UUID PK`, `name`, `api_key_hash TEXT UNIQUE`, `created_at`, `updated_at`. |
+| **1.3** | [ ] | `[BUILD]` | **Migration `0002_create_endpoints`** | Paired up/down SQL: `tenant_id FK`, `url`, `signing_secret`, `subscribed_events TEXT[]`, `is_active`, `created_at`, `updated_at`, B-tree index on `tenant_id`, **GIN index** on `subscribed_events`. |
+| **1.4** | [ ] | `[BUILD]` | **Migration `0003_create_events`** | Paired up/down SQL: `tenant_id FK`, `idempotency_key`, `event_type`, `payload JSONB`, `created_at`, `updated_at`, `UNIQUE (tenant_id, idempotency_key)`, index on `(tenant_id, created_at DESC)`. |
+| **1.5** | [ ] | `[BUILD]` | **Migration `0004_create_deliveries`** | Paired up/down SQL: `event_id FK`, `endpoint_id FK`, `status TEXT` with `CHECK`, `attempt_count INT >= 0`, **`total_attempt_count INT >= 0`**, `next_attempt_at TIMESTAMPTZ`, `created_at`, `updated_at`, `UNIQUE (event_id, endpoint_id)`, indexes on `event_id`, `endpoint_id`, `(status, next_attempt_at)`, `created_at DESC`. |
+| **1.6** | [ ] | `[BUILD]` | **Migration `0005_create_delivery_attempts`** | Paired up/down SQL: `delivery_id FK`, `attempt_number INT >= 1`, `http_status INT`, `latency_ms INT >= 0`, `response_body_snippet TEXT`, `error_message TEXT`, `created_at`, `updated_at`, `UNIQUE (delivery_id, attempt_number)` (safe because `attempt_number` is monotonic across replays). |
+| **1.7** | [ ] | `[BUILD]` | **PostgreSQL Pool, DB Models & Migration Test** | Implement `src/db/pool.rs`, `src/models/db.rs`, migration runner helper, and test verifying `UP -> DOWN -> UP` cleanly against Docker PostgreSQL. |
+| **1.8** | [ ] | `[EXPLAIN]` | **Tenant Seeding & API Key Lifecycle** | Explain why there is no public `POST /v1/tenants` endpoint in V1, how `seed_tenant` works securely, why API keys use random `whk_<hex>` tokens + one-way SHA-256 hashing (vs bcrypt/Argon2 for human passwords), and why the raw key is printed **only once**. |
+| **1.9** | [ ] | `[BUILD]` | **Seed Tenant CLI (`src/bin/seed_tenant.rs`)** | Implement `cargo run --bin seed_tenant -- --name "Acme"` using pure domain key generation/hashing and `db::tenants` insert. |
+| **1.10** | [ ] | `[DOCS]` | **Update `README.md` (Schema & API Key Architecture)** | Document the 5-table schema, replay counter invariant (`attempt_count` vs `total_attempt_count`), API key generation/hashing design, and how to run migrations + seed a tenant. |
 
 ## Feature 2 — Pure Domain Logic (`src/domain/` — Zero I/O)
 
-- [ ] **2.1 `[BUILD]`** API Key Generation & Hashing (`src/domain/api_key.rs`)
-- [ ] **2.2 `[EXPLAIN]`** `signing_secret` Handling & HMAC-SHA256 Signing
-- [ ] **2.3 `[BUILD]`** Signing Secret & HMAC Module (`src/domain/signature.rs`)
-- [ ] **2.4 `[EXPLAIN]`** Retry Policy, Backoff + Jitter & Extra Headers (`X-Delivery-Id`)
-- [ ] **2.5 `[BUILD]`** Retry Math & Classification (`src/domain/retry.rs`)
-- [ ] **2.6 `[EXPLAIN]`** SSRF Protection Explained
-- [ ] **2.7 `[BUILD]`** URL/SSRF Guard (`src/domain/url_guard.rs`) & Delivery Helpers (`src/domain/delivery.rs`)
-- [ ] **2.8 `[DOCS]`** Update `README.md` (Signing, Headers, Retries & SSRF)
+| Phase | Done | Type | Title | Summary |
+| :--- | :---: | :--- | :--- | :--- |
+| **2.1** | [ ] | `[BUILD]` | **API Key Generation & Hashing (`src/domain/api_key.rs`)** | CSPRNG `whk_<64-hex>` generator, SHA-256 hex hashing, constant-time equality (`subtle`), format validation, and unit tests. |
+| **2.2** | [ ] | `[EXPLAIN]` | **`signing_secret` Handling & HMAC-SHA256 Signing** | Explain clearly: why `signing_secret` (`whsec_...`) **cannot** be one-way hashed like an API key (the worker needs it to sign), why it is returned **once** on `POST /v1/endpoints` and hidden on `GET`, plaintext V1 vs AES-256-GCM envelope encryption at rest trade-off, and how `timestamp + "." + raw_payload` prevents replay attacks. |
+| **2.3** | [ ] | `[BUILD]` | **Signing Secret & HMAC Module (`src/domain/signature.rs`)** | `SigningSecret` newtype with redacted `Debug`, `whsec_<64-hex>` generator, HMAC-SHA256 signer, constant-time verifier with timestamp window check, and unit tests (known vectors, tamper rejection, expiry). |
+| **2.4** | [ ] | `[EXPLAIN]` | **Retry Policy, Backoff + Jitter & Extra Headers** | Explain why `attempt_count <= 6` = 1 initial + 6 retries (7 total attempts), exact schedule (`2m -> 4m -> 8m -> 16m -> 32m -> 64m` in prod; `1s..32s` in tests), why ±15% jitter stops thundering herds, why non-transient `4xx` goes straight to `DEAD`, and why sending both `X-Event-Id` and `X-Delivery-Id` helps consumers deduplicate retries. |
+| **2.5** | [ ] | `[BUILD]` | **Retry Math & Classification (`src/domain/retry.rs`)** | Pure `is_retryable_status`, exponential backoff + injectable jitter helper, tier queue index (`1..=6`), and exhaustive unit tests. |
+| **2.6** | [ ] | `[EXPLAIN]` | **SSRF Protection Explained** | Explain Server-Side Request Forgery with real examples (`127.0.0.1`, `169.254.169.254` cloud metadata, `10.0.0.0/8`, IPv4-mapped IPv6 `::ffff:127.0.0.1`, redirects, DNS rebinding) and why we validate both at registration AND right before sending (with `ALLOW_PRIVATE_URLS` only for local dev/tests). |
+| **2.7** | [ ] | `[BUILD]` | **URL/SSRF Guard & Delivery Helpers** | Implement `src/domain/url_guard.rs` (scheme, credentials, CIDR + IPv6 unmapping checks) and `src/domain/delivery.rs` (UTF-8-safe snippet truncation, `DeliveryStatus` enum, `can_replay`), with unit tests covering bypass attempts and multi-byte truncation. |
+| **2.8** | [ ] | `[DOCS]` | **Update `README.md` (Signing, Headers, Retries & SSRF)** | Add clear architecture sections covering `signing_secret`, HMAC verification example for webhook receivers, `X-Event-Id` / `X-Delivery-Id`, retry schedule, and SSRF protection. |
 
 ## Feature 3 — RabbitMQ Fundamentals, Topology & Health API
 
-- [ ] **3.1 `[EXPLAIN]`** RabbitMQ from Scratch (Beginner-Friendly Guide + Tiered Retry DLX)
-- [ ] **3.2 `[BUILD]`** RabbitMQ Connection & Topology (`src/queue/connection.rs`, `src/queue/topology.rs`)
-- [ ] **3.3 `[BUILD]`** Typed Queue Messages & Publisher (`src/queue/messages.rs`, `src/queue/publisher.rs`)
-- [ ] **3.4 `[BUILD]`** HTTP Server Skeleton, Request-ID Trace Middleware & `GET /health`
-- [ ] **3.5 `[DOCS]`** Create `docs/API.md` (`GET /health`) & Add RabbitMQ Diagram to `README.md`
+| Phase | Done | Type | Title | Summary |
+| :--- | :---: | :--- | :--- | :--- |
+| **3.1** | [ ] | `[EXPLAIN]` | **RabbitMQ from Scratch (Beginner-Friendly Guide)** | Plain-English explanation with analogies & diagrams covering: Connection vs Channel, Producer vs Consumer, Exchange, Queue, Binding & Routing Key, Durable queues & Persistent messages, Publisher Confirms, Manual ACK vs NACK/requeue, Prefetch (QoS), TTL, Dead Letter Exchange (DLX), and **why 6 tiered retry queues prevent head-of-line blocking**. |
+| **3.2** | [ ] | `[BUILD]` | **RabbitMQ Connection & Topology** | Implement `src/queue/connection.rs` (safe error mapping, no credential logging) and `src/queue/topology.rs` (idempotently declares `deliveries.exchange`, `events.ingest`, `deliveries.dispatch`, and `deliveries.retry.1..6` with DLX routing back to `dispatch`). |
+| **3.3** | [ ] | `[BUILD]` | **Typed Queue Messages & Publisher** | Implement `src/queue/messages.rs` (ID-only payloads `{ "event_id" }` / `{ "delivery_id" }`) and `src/queue/publisher.rs` (persistent mode, per-message `expiration` ms, publisher confirms). Integration test verifies message publish → retry TTL → bounce back to `deliveries.dispatch`. |
+| **3.4** | [ ] | `[BUILD]` | **HTTP Server Skeleton, Trace Middleware & `GET /health`** | Implement `src/middlewares/request_id.rs`, `src/controllers/health_controller.rs`, `src/routes/health_routes.rs`. Returns standard JSON envelope (`200` healthy / `503` degraded) checking PostgreSQL + RabbitMQ. |
+| **3.5** | [ ] | `[DOCS]` | **Create `docs/API.md` & Document `GET /health`** | Initialize `docs/API.md` with global auth/header/error envelope conventions and full request/response documentation for `GET /health`. Also add the RabbitMQ topology diagram & explanation to `README.md`. |
 
 ## Feature 4 — Tenant Authentication Middleware
 
-- [ ] **4.1 `[BUILD]`** Tenant Repository (`src/db/tenants.rs`) & Auth Service (`src/services/auth_service.rs`)
-- [ ] **4.2 `[BUILD]`** Bearer Auth Middleware (`src/middlewares/auth.rs`) & Tests
-- [ ] **4.3 `[DOCS]`** Update `docs/API.md` (Auth & `401` Errors)
+| Phase | Done | Type | Title | Summary |
+| :--- | :---: | :--- | :--- | :--- |
+| **4.1** | [ ] | `[BUILD]` | **Tenant Repository & Auth Service** | Implement `src/db/tenants.rs` (`find_by_api_key_hash`, `insert_tenant`) and `src/services/auth_service.rs` (hash incoming key, lookup, return `AuthenticatedTenant` without logging tokens or hashes). |
+| **4.2** | [ ] | `[BUILD]` | **Bearer Auth Middleware & Tests** | Implement `src/middlewares/auth.rs` protecting `/v1/*`. Immediate `401 Unauthorized` with standard JSON error envelope on missing/malformed/invalid keys. Integration tests cover every rejection case + valid key pass-through. |
+| **4.3** | [ ] | `[DOCS]` | **Update `docs/API.md` (Auth & `401` Errors)** | Document `Authorization: Bearer <API_KEY>` format and exact `401 Unauthorized` JSON response body. |
 
 ## Feature 5 — Endpoint Management API (`/v1/endpoints`)
 
-- [ ] **5.1 `[BUILD]`** Endpoint Models & DB Repository (`src/models/endpoint.rs`, `src/db/endpoints.rs`)
-- [ ] **5.2 `[BUILD]`** Endpoint Service (`src/services/endpoint_service.rs`)
-- [ ] **5.3 `[BUILD]`** Endpoint Controllers, Routes & Tests (`POST`, `GET`, `PATCH /v1/endpoints`)
-- [ ] **5.4 `[DOCS]`** Update `docs/API.md` (`/v1/endpoints`)
+| Phase | Done | Type | Title | Summary |
+| :--- | :---: | :--- | :--- | :--- |
+| **5.1** | [ ] | `[BUILD]` | **Endpoint Models & DB Repository** | Implement `src/models/endpoint.rs` (`Create`, `Update`, `CreatedResponse` with secret once, `Response` hiding secret) and `src/db/endpoints.rs` (strict `tenant_id` scoping + GIN-indexed active subscriber lookup query). |
+| **5.2** | [ ] | `[BUILD]` | **Endpoint Service** | Implement `src/services/endpoint_service.rs` (URL + DNS SSRF validation, `signing_secret` generation, deduplicated event list validation, partial `PATCH` logic). |
+| **5.3** | [ ] | `[BUILD]` | **Endpoint Controllers, Routes & Tests** | Implement `POST /v1/endpoints` (`201`), `GET /v1/endpoints` (`200`), `PATCH /v1/endpoints/:id` (`200`/`404`). Integration tests cover happy paths, secret-once rule, cross-tenant IDOR protection, SSRF rejection, and invalid inputs. |
+| **5.4** | [ ] | `[DOCS]` | **Update `docs/API.md` (`/v1/endpoints`)** | Document exact headers, request bodies, response bodies, status codes, and error examples for `POST`, `GET`, and `PATCH /v1/endpoints`. |
 
 ## Feature 6 — Event Ingestion API (Stage 1: `POST /v1/events`)
 
-- [ ] **6.1 `[EXPLAIN]`** Idempotency & Save-Before-Publish Pattern
-- [ ] **6.2 `[BUILD]`** Event Models & DB Repository (`src/models/event.rs`, `src/db/events.rs`)
-- [ ] **6.3 `[BUILD]`** Event Service, Controller, Route & Tests (`POST /v1/events`)
-- [ ] **6.4 `[DOCS]`** Update `docs/API.md` (`POST /v1/events`)
+| Phase | Done | Type | Title | Summary |
+| :--- | :---: | :--- | :--- | :--- |
+| **6.1** | [ ] | `[EXPLAIN]` | **Idempotency & Save-Before-Publish Pattern** | Explain race conditions with check-then-insert vs atomic `INSERT ... ON CONFLICT DO NOTHING`, why DB commit happens **before** RabbitMQ publish, and the brief dual-write failure window (plus how transactional outbox solves it in V2). |
+| **6.2** | [ ] | `[BUILD]` | **Event Models & DB Repository** | Implement `src/models/event.rs` (validation + body size cap) and `src/db/events.rs` (atomic `INSERT ... ON CONFLICT (tenant_id, idempotency_key) DO NOTHING RETURNING id`). |
+| **6.3** | [ ] | `[BUILD]` | **Event Service, Controller, Route & Tests** | Implement `POST /v1/events` → `202 Accepted` (duplicate returns `202` with zero enqueue; new event commits then publishes `{ "event_id" }` to `events.ingest`). Tests cover normal ingest, duplicate key, cross-tenant same key, concurrent duplicate race, missing `Idempotency-Key` (`400`), oversized body (`413`), and auth failure (`401`). |
+| **6.4** | [ ] | `[DOCS]` | **Update `docs/API.md` (`POST /v1/events`)** | Document `Idempotency-Key` header, request body, `202 Accepted` response (fresh & duplicate), and `400`/`401`/`413`/`503` error responses. |
 
-## Feature 7 — Fan-Out Worker (Stage 2: `events.ingest` -> `deliveries.dispatch`)
+## Feature 7 — Fan-Out Worker (Stage 2: `events.ingest` → `deliveries.dispatch`)
 
-- [ ] **7.1 `[BUILD]`** Delivery Repository (Batch Insert & Context Load)
-- [ ] **7.2 `[BUILD]`** Fan-Out Service (`src/services/fanout_service.rs`)
-- [ ] **7.3 `[BUILD]`** Fan-Out Worker (`src/queue/worker/fanout_worker.rs`) & Integration Tests
+| Phase | Done | Type | Title | Summary |
+| :--- | :---: | :--- | :--- | :--- |
+| **7.1** | [ ] | `[BUILD]` | **Delivery Repository (Batch Insert & Context Load)** | Implement `src/db/deliveries.rs` (`create_deliveries_batch` with `ON CONFLICT DO NOTHING` + fetch unattempted `PENDING` IDs so partial-publish retries recover cleanly, plus `load_delivery_context`). |
+| **7.2** | [ ] | `[BUILD]` | **Fan-Out Service** | Implement `src/services/fanout_service.rs`: missing event → ACK & log; 0 matches → normal ACK; N matches → DB commit first, then publish 1 `{ "delivery_id" }` per row to `deliveries.exchange` (`dispatch`). |
+| **7.3** | [ ] | `[BUILD]` | **Fan-Out Worker & Integration Tests** | Implement `src/queue/worker/fanout_worker.rs` (manual ACK, prefetch QoS, malformed JSON discard, `CancellationToken` drain, structured logs with `event_id`). Tests cover 0 matches, N active matches, inactive excluded, and duplicate message redelivery idempotency. |
 
 ## Feature 8 — Delivery Worker (Stage 3: HTTP Dispatch, Retries & DLQ)
 
-- [ ] **8.1 `[BUILD]`** Attempts Repository & Atomic Status Transitions (`src/db/delivery_attempts.rs`)
-- [ ] **8.2 `[BUILD]`** Outbound HTTP Dispatcher (`src/queue/worker/http_client.rs`)
-- [ ] **8.3 `[BUILD]`** Delivery Service (`src/services/delivery_service.rs`)
-- [ ] **8.4 `[BUILD]`** Delivery Worker Consumer (`src/queue/worker/delivery_worker.rs`)
-- [ ] **8.5 `[BUILD]`** Mock-Server Tests (`tests/delivery_worker_test.rs` with `wiremock`)
+| Phase | Done | Type | Title | Summary |
+| :--- | :---: | :--- | :--- | :--- |
+| **8.1** | [ ] | `[BUILD]` | **Attempts Repository & Atomic Status Transitions** | Implement `src/db/delivery_attempts.rs` and transaction-scoped status updates in `src/db/deliveries.rs` (`attempt_count`, **`total_attempt_count`**, monotonic `attempt_number`, `next_attempt_at`). |
+| **8.2** | [ ] | `[BUILD]` | **Outbound HTTP Dispatcher (`src/queue/worker/http_client.rs`)** | `reqwest::Client` with explicit connect (`2s`) + total (`5s`) timeout, `redirect::Policy::none()`, DNS-level SSRF check + IP pinning, HMAC-SHA256 headers (`Content-Type`, `X-Webhook-Signature`, `X-Webhook-Timestamp`, `X-Event-Id`, `X-Delivery-Id`), streaming capped body read (1 KB snippet). |
+| **8.3** | [ ] | `[BUILD]` | **Delivery Service (`src/services/delivery_service.rs`)** | Fresh DB read, skip already-finished or `is_active = false` endpoints cleanly, single JSON serialization for exact signed bytes, transactional attempt log + status update (`SUCCESS` / `RETRYING` / `DEAD`), publish to `deliveries.retry.{tier}` with TTL. |
+| **8.4** | [ ] | `[BUILD]` | **Delivery Worker Consumer** | Implement `src/queue/worker/delivery_worker.rs` with prefetch QoS, bounded concurrency, manual ACK/NACK, structured JSON logs (`event_id`, `delivery_id`, `attempt_number`, `total_attempt_count`, `http_status`, `latency_ms`, `outcome`), and `CancellationToken` drain. |
+| **8.5** | [ ] | `[BUILD]` | **Mock-Server Tests (`tests/delivery_worker_test.rs`)** | `wiremock` tests covering: `200`/`204`, HMAC verification, `500`/`429`/`408` retry + DLX return, `400`/`404` immediate `DEAD`, >5s timeout, connection refused, oversized response truncation, `302` redirect not followed, endpoint disabled mid-retry, URL updated mid-retry, full exhaustion (7 total attempts → `DEAD`), malformed queue payload. |
 
 ## Feature 9 — Inspection & Manual Replay API (`/v1/deliveries`)
 
-- [ ] **9.1 `[BUILD]`** Delivery DTOs & Queries (`status` filter, pagination, atomic replay reset)
-- [ ] **9.2 `[BUILD]`** Query/Replay Service, Controllers, Routes & Tests
-- [ ] **9.3 `[DOCS]`** Update `docs/API.md` (`/v1/deliveries`)
+| Phase | Done | Type | Title | Summary |
+| :--- | :---: | :--- | :--- | :--- |
+| **9.1** | [ ] | `[BUILD]` | **Delivery DTOs & Queries** | Implement `src/models/delivery.rs` (responses exposing **both** `attempt_count` and `total_attempt_count`, bounded pagination `limit`/`offset`, `status` filter) + tenant-scoped read queries and atomic replay reset (`WHERE status = 'DEAD'` resets `attempt_count = 0`, `next_attempt_at = NULL`, `status = 'PENDING'`, while keeping `total_attempt_count` intact). |
+| **9.2** | [ ] | `[BUILD]` | **Query/Replay Service, Controllers, Routes & Tests** | Implement `GET /v1/deliveries`, `GET /v1/deliveries/:id/attempts`, and `POST /v1/deliveries/:id/replay` (`202` on `DEAD`, `409` on non-`DEAD`, `404` on missing/cross-tenant). Tests verify filtering, pagination, cross-tenant isolation, `409` conflict, `total_attempt_count` preservation across replay, and fresh 6-retry budget after replay. |
+| **9.3** | [ ] | `[DOCS]` | **Update `docs/API.md` (`/v1/deliveries`)** | Document exact query params, request/response JSON (showing `attempt_count` & `total_attempt_count`), status codes, and `404`/`409` error bodies for all 3 endpoints. |
 
 ## Feature 10 — Production Packaging, Hardening & End-to-End Verification
 
-- [ ] **10.1 `[EXPLAIN]`** Graceful Shutdown & Docker Production Setup
-- [ ] **10.2 `[BUILD]`** Unified `src/main.rs` & Production `Dockerfile` *(requires user approval before updating Docker files)*
-- [ ] **10.3 `[BUILD]`** Invariant & Security Audit + Full End-to-End Test
-- [ ] **10.4 `[DOCS]`** Final `README.md`, `ARCHITECTURE.md` & `PROGRESS.md` Wrap-Up
+| Phase | Done | Type | Title | Summary |
+| :--- | :---: | :--- | :--- | :--- |
+| **10.1** | [ ] | `[EXPLAIN]` | **Graceful Shutdown & Docker Production Setup** | Explain how `SIGINT`/`SIGTERM` triggers `CancellationToken`, stops new requests/consumes, drains in-flight webhook calls within the timeout, and how multi-stage Docker build keeps the runtime image minimal and non-root. |
+| **10.2** | [ ] | `[BUILD]` | **Unified `src/main.rs` & Production `Dockerfile`** | Wire config, tracing, Postgres pool + migrations, RabbitMQ connection + topology, shared `reqwest::Client`, Axum server, Fan-Out Worker, and Delivery Worker with bounded graceful drain. Add multi-stage `Dockerfile` and wire app service into `docker-compose.yml`. *(Ask approval before updating Docker files.)* |
+| **10.3** | [ ] | `[BUILD]` | **Invariant & Security Audit + Full End-to-End Test** | Verify zero `.unwrap()`/`.expect()` in non-test `src/`, zero secret/payload logging, strict layer import boundaries, and run full E2E test: seed tenant → register endpoint (500) → ingest event → fan-out → exhaust 7 attempts (`DEAD`) → inspect attempts → switch to 200 → replay (`attempt_count` resets to `0`, `total_attempt_count` stays `7`) → delivers `SUCCESS` with `total_attempt_count = 8`, attempt `#8`, and verified HMAC signature. |
+| **10.4** | [ ] | `[DOCS]` | **Final `README.md`, `ARCHITECTURE.md` & `PROGRESS.md` Wrap-Up** | Ensure `README.md` has complete quickstart (local + production Docker Compose), troubleshooting guide, and links to `docs/API.md` and `ARCHITECTURE.md`. Run final `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, and `cargo test`, and record completion in `PROGRESS.md`. |
 
 ---
 
