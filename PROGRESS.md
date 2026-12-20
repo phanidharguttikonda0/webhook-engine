@@ -11,8 +11,8 @@
 
 ## Resume Here (For New Chats)
 
-- **Last completed phase:** `0.1 [EXPLAIN]` — Project Layout, Naming & `src/lib.rs`
-- **Next phase to start:** `0.2 [BUILD]` — Align Folder Structure & Skeleton
+- **Last completed phase:** `0.2 [BUILD]` — Align Folder Structure & Skeleton
+- **Next phase to start:** `0.3 [DOCS]` — Update `ARCHITECTURE.md` (Conventions & Decisions)
 - **How to update after every phase:**
   1. Mark the finished phase `[x]` in its feature table.
   2. Update **Last completed phase** and **Next phase to start** right above.
@@ -24,9 +24,9 @@
 ## Project Summary & Current Ground-Truth State
 
 - **What we are building:** A production-style, learning-focused **Webhook Delivery Engine** in Rust (Edition 2024, Axum + Tokio, PostgreSQL via SQLx, RabbitMQ via Lapin, Reqwest) that ingests tenant events, matches subscribed endpoints, dispatches HMAC-SHA256-signed HTTP POST webhooks with 5s timeouts, retries transient failures using exponential backoff + ±15% jitter via 6 tiered RabbitMQ retry queues, logs every attempt, and supports inspecting and manually replaying `DEAD` deliveries.
-- **Completed code so far:** **None yet.** `src/main.rs` is still the default `Hello, world!` stub, `src/config.rs` is empty, `Cargo.toml` has zero dependencies, and no migrations, `Dockerfile`, `docker-compose.yml`, `README.md`, or `docs/API.md` exist yet.
-- **Current repo folders under `src/`:** `controller/`, `service/`, `worker/` (to be renamed to `controllers/`, `services/`, `queue/worker/` in Phase `0.2`), plus `db/`, `domain/`, `errors/`, `middlewares/`, `models/`, `queue/`, `routes/` (all currently empty).
-- **Exact current step:** Completed **Phase `0.1 [EXPLAIN]`** (layout, naming, and `src/lib.rs`). Next step is **Phase `0.2 [BUILD]`**.
+- **Completed code so far:** Module skeleton only (`src/lib.rs`, `src/config.rs` stub, and `mod.rs` stubs under every layer folder). `src/main.rs` is still the default `Hello, world!` stub, `Cargo.toml` has zero dependencies, and no migrations, `Dockerfile`, `docker-compose.yml`, `README.md`, or `docs/API.md` exist yet.
+- **Current repo folders under `src/`:** `config.rs`, `lib.rs`, `main.rs`, plus `controllers/`, `db/`, `domain/`, `errors/`, `middlewares/`, `models/`, `queue/` (with nested `queue/worker/`), `routes/`, `services/` (each with a `mod.rs` stub).
+- **Exact current step:** Completed **Phase `0.2 [BUILD]`** (aligned folders, `mod.rs` stubs, and thin `src/lib.rs`). Next step is **Phase `0.3 [DOCS]`**.
 - **Rule for future sessions:** Never assume a file, migration, crate, or endpoint exists unless its `[BUILD]` or `[DOCS]` checkbox below is checked `[x]`.
 
 ---
@@ -56,7 +56,7 @@
 | Phase | Done | Type | Title | Summary |
 | :--- | :---: | :--- | :--- | :--- |
 | **0.1** | [x] | `[EXPLAIN]` | **Project Layout, Naming & `src/lib.rs`** | Explain why plural `controllers/` + `services/` + nested `queue/worker/` matches Rust module & REST conventions, why `src/lib.rs` helps integration tests in `tests/`, and how Edition 2024 one-way layer boundaries work. |
-| **0.2** | [ ] | `[BUILD]` | **Align Folder Structure & Skeleton** | Rename `src/controller/` → `src/controllers/`, `src/service/` → `src/services/`, `src/worker/` → `src/queue/worker/`. Add `mod.rs` stubs and thin `src/lib.rs`. |
+| **0.2** | [x] | `[BUILD]` | **Align Folder Structure & Skeleton** | Rename `src/controller/` → `src/controllers/`, `src/service/` → `src/services/`, `src/worker/` → `src/queue/worker/`. Add `mod.rs` stubs and thin `src/lib.rs`. |
 | **0.3** | [ ] | `[DOCS]` | **Update `ARCHITECTURE.md` (Conventions & Decisions)** | Timeline update aligning `ARCHITECTURE.md` with: `updated_at` on all 5 tables, `CHECK` status constraint, `UNIQUE (event_id, endpoint_id)`, `total_attempt_count` + monotonic `attempt_number`, retry policy (`408`/`429`/`5xx`), `X-Delivery-Id`, 6 tiered RabbitMQ retry queues, `src/lib.rs`, `src/bin/seed_tenant.rs`, and Docker Compose prod model. |
 | **0.4** | [ ] | `[BUILD]` | **Docker Compose & Env Template** | Add production-ready `docker-compose.yml` (latest stable PostgreSQL + RabbitMQ with management UI, healthchecks, named volumes, restart policies, env-driven credentials) and `.env.example`. *(Ask approval before writing infra files per global rule #4.)* |
 | **0.5** | [ ] | `[BUILD]` | **Add Latest Stable Dependencies to `Cargo.toml`** | Pin latest stable compatible versions of: `axum`, `tokio`, `tower`, `tower-http`, `sqlx`, `lapin`, `futures-util`, `reqwest` (rustls), `serde`, `serde_json`, `uuid`, `chrono`, `sha2`, `hmac`, `hex`, `rand`, `subtle`, `thiserror`, `dotenvy`, `url`, `tracing`, `tracing-subscriber`, `tokio-util`, and dev-dep `wiremock`. Verify `cargo check --all-targets`. |
@@ -172,4 +172,9 @@
   - **Phase `0.1` summary:** Explained why plural folders (`src/controllers/`, `src/services/`) and nested `src/queue/worker/` match the rest of `src/` and `ARCHITECTURE.md`/`AGENTS.md`, why adding a thin `src/lib.rs` alongside `src/main.rs` lets `tests/*.rs` import crate modules cleanly without duplication, and how one-way Rust Edition 2024 module boundaries keep `domain/` pure, `controllers/` free of SQL, and `queue/worker/` free of `routes/`/`controllers/` imports.
   - **Files modified:** `PROGRESS.md` only (no code or config changes yet).
   - **Next:** Phase `0.2 [BUILD]` — Align folder structure (`controllers/`, `services/`, `queue/worker/`), add `mod.rs` stubs, and create thin `src/lib.rs`.
+- **2026-12-20 — Phase `0.2 [BUILD]` Completed:**
+  - Renamed `src/controller/` → `src/controllers/`, `src/service/` → `src/services/`, and `src/worker/` → `src/queue/worker/`.
+  - Added thin `src/lib.rs` declaring all 10 top-level modules, `mod.rs` stubs in each layer directory (with `pub mod worker;` inside `src/queue/mod.rs`), and a module doc comment in the previously empty `src/config.rs` so `rustfmt` passes.
+  - Verified `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, and `cargo test` all pass (0 tests run, 0 warnings).
+  - **Next:** Phase `0.3 [DOCS]` — Update `ARCHITECTURE.md` with resolved conventions and decisions.
 
