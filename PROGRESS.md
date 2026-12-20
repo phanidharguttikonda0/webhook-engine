@@ -9,6 +9,18 @@
 
 ---
 
+## Resume Here (For New Chats)
+
+- **Last completed phase:** `0.1 [EXPLAIN]` — Project Layout, Naming & `src/lib.rs`
+- **Next phase to start:** `0.2 [BUILD]` — Align Folder Structure & Skeleton
+- **How to update after every phase:**
+  1. Mark the finished phase `[x]` in its feature table.
+  2. Update **Last completed phase** and **Next phase to start** right above.
+  3. Update **Project Summary & Current Ground-Truth State** if code, folders, migrations, or docs changed.
+  4. Append a short entry under **Session Log** summarizing what was explained, changed, and verified.
+
+---
+
 ## Project Summary & Current Ground-Truth State
 
 - **What we are building:** A production-style, learning-focused **Webhook Delivery Engine** in Rust (Edition 2024, Axum + Tokio, PostgreSQL via SQLx, RabbitMQ via Lapin, Reqwest) that ingests tenant events, matches subscribed endpoints, dispatches HMAC-SHA256-signed HTTP POST webhooks with 5s timeouts, retries transient failures using exponential backoff + ±15% jitter via 6 tiered RabbitMQ retry queues, logs every attempt, and supports inspecting and manually replaying `DEAD` deliveries.
