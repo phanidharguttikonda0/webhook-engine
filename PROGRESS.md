@@ -11,8 +11,8 @@
 
 ## Resume Here (For New Chats)
 
-- **Last completed phase:** `0.2 [BUILD]` — Align Folder Structure & Skeleton
-- **Next phase to start:** `0.3 [DOCS]` — Update `ARCHITECTURE.md` (Conventions & Decisions)
+- **Last completed phase:** `0.4 [BUILD]` — Docker Compose & Env Template
+- **Next phase to start:** `0.5 [BUILD]` — Add Latest Stable Dependencies to `Cargo.toml`
 - **How to update after every phase:**
   1. Mark the finished phase `[x]` in its feature table.
   2. Update **Last completed phase** and **Next phase to start** right above.
@@ -24,9 +24,9 @@
 ## Project Summary & Current Ground-Truth State
 
 - **What we are building:** A production-style, learning-focused **Webhook Delivery Engine** in Rust (Edition 2024, Axum + Tokio, PostgreSQL via SQLx, RabbitMQ via Lapin, Reqwest) that ingests tenant events, matches subscribed endpoints, dispatches HMAC-SHA256-signed HTTP POST webhooks with 5s timeouts, retries transient failures using exponential backoff + ±15% jitter via 6 tiered RabbitMQ retry queues, logs every attempt, and supports inspecting and manually replaying `DEAD` deliveries.
-- **Completed code so far:** Module skeleton only (`src/lib.rs`, `src/config.rs` stub, and `mod.rs` stubs under every layer folder). `src/main.rs` is still the default `Hello, world!` stub, `Cargo.toml` has zero dependencies, and no migrations, `Dockerfile`, `docker-compose.yml`, `README.md`, or `docs/API.md` exist yet.
+- **Completed code so far:** Module skeleton only (`src/lib.rs`, `src/config.rs` stub, and `mod.rs` stubs under every layer folder), aligned `ARCHITECTURE.md`, production-ready `docker-compose.yml` (`postgres:18-alpine` + `rabbitmq:4-management-alpine` with healthchecks, named volumes, localhost-bound ports, and env-driven credentials), and `.env.example`. `src/main.rs` is still the default `Hello, world!` stub, `Cargo.toml` has zero dependencies, and no migrations, `Dockerfile`, `README.md`, or `docs/API.md` exist yet.
 - **Current repo folders under `src/`:** `config.rs`, `lib.rs`, `main.rs`, plus `controllers/`, `db/`, `domain/`, `errors/`, `middlewares/`, `models/`, `queue/` (with nested `queue/worker/`), `routes/`, `services/` (each with a `mod.rs` stub).
-- **Exact current step:** Completed **Phase `0.2 [BUILD]`** (aligned folders, `mod.rs` stubs, and thin `src/lib.rs`). Next step is **Phase `0.3 [DOCS]`**.
+- **Exact current step:** Completed **Phase `0.4 [BUILD]`** (created `docker-compose.yml` and `.env.example`). Next step is **Phase `0.5 [BUILD]`** (requires approval before installing/adding crates to `Cargo.toml` per global rule #4).
 - **Rule for future sessions:** Never assume a file, migration, crate, or endpoint exists unless its `[BUILD]` or `[DOCS]` checkbox below is checked `[x]`.
 
 ---
@@ -57,8 +57,8 @@
 | :--- | :---: | :--- | :--- | :--- |
 | **0.1** | [x] | `[EXPLAIN]` | **Project Layout, Naming & `src/lib.rs`** | Explain why plural `controllers/` + `services/` + nested `queue/worker/` matches Rust module & REST conventions, why `src/lib.rs` helps integration tests in `tests/`, and how Edition 2024 one-way layer boundaries work. |
 | **0.2** | [x] | `[BUILD]` | **Align Folder Structure & Skeleton** | Rename `src/controller/` → `src/controllers/`, `src/service/` → `src/services/`, `src/worker/` → `src/queue/worker/`. Add `mod.rs` stubs and thin `src/lib.rs`. |
-| **0.3** | [ ] | `[DOCS]` | **Update `ARCHITECTURE.md` (Conventions & Decisions)** | Timeline update aligning `ARCHITECTURE.md` with: `updated_at` on all 5 tables, `CHECK` status constraint, `UNIQUE (event_id, endpoint_id)`, `total_attempt_count` + monotonic `attempt_number`, retry policy (`408`/`429`/`5xx`), `X-Delivery-Id`, 6 tiered RabbitMQ retry queues, `src/lib.rs`, `src/bin/seed_tenant.rs`, and Docker Compose prod model. |
-| **0.4** | [ ] | `[BUILD]` | **Docker Compose & Env Template** | Add production-ready `docker-compose.yml` (latest stable PostgreSQL + RabbitMQ with management UI, healthchecks, named volumes, restart policies, env-driven credentials) and `.env.example`. *(Ask approval before writing infra files per global rule #4.)* |
+| **0.3** | [x] | `[DOCS]` | **Update `ARCHITECTURE.md` (Conventions & Decisions)** | Timeline update aligning `ARCHITECTURE.md` with: `updated_at` on all 5 tables, `CHECK` status constraint, `UNIQUE (event_id, endpoint_id)`, `total_attempt_count` + monotonic `attempt_number`, retry policy (`408`/`429`/`5xx`), `X-Delivery-Id`, 6 tiered RabbitMQ retry queues, `src/lib.rs`, `src/bin/seed_tenant.rs`, and Docker Compose prod model. |
+| **0.4** | [x] | `[BUILD]` | **Docker Compose & Env Template** | Add production-ready `docker-compose.yml` (latest stable PostgreSQL + RabbitMQ with management UI, healthchecks, named volumes, restart policies, env-driven credentials) and `.env.example`. *(Ask approval before writing infra files per global rule #4.)* |
 | **0.5** | [ ] | `[BUILD]` | **Add Latest Stable Dependencies to `Cargo.toml`** | Pin latest stable compatible versions of: `axum`, `tokio`, `tower`, `tower-http`, `sqlx`, `lapin`, `futures-util`, `reqwest` (rustls), `serde`, `serde_json`, `uuid`, `chrono`, `sha2`, `hmac`, `hex`, `rand`, `subtle`, `thiserror`, `dotenvy`, `url`, `tracing`, `tracing-subscriber`, `tokio-util`, and dev-dep `wiremock`. Verify `cargo check --all-targets`. |
 | **0.6** | [ ] | `[DOCS]` | **Write `README.md` Dependency Guide** | Create `README.md` explaining the project overview, local/prod Docker commands, and a **simple-English table covering every single crate** in `Cargo.toml` (what it does and why we picked it over alternatives). |
 | **0.7** | [ ] | `[EXPLAIN]` | **Consistent Client Response & Error Design** | Explain the standardized JSON success/error envelope, HTTP status code mapping (`200`, `201`, `202`, `400`, `401`, `404`, `409`, `413`, `422`, `500`, `503`), `X-Request-Id` tracing, and why raw SQL/broker errors must never leak to clients. |
@@ -177,4 +177,13 @@
   - Added thin `src/lib.rs` declaring all 10 top-level modules, `mod.rs` stubs in each layer directory (with `pub mod worker;` inside `src/queue/mod.rs`), and a module doc comment in the previously empty `src/config.rs` so `rustfmt` passes.
   - Verified `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, and `cargo test` all pass (0 tests run, 0 warnings).
   - **Next:** Phase `0.3 [DOCS]` — Update `ARCHITECTURE.md` with resolved conventions and decisions.
+- **2026-12-27 — Phase `0.3 [DOCS]` Completed:**
+  - Updated `ARCHITECTURE.md` to match all resolved architecture decisions: Edition 2024 + Docker Compose/multi-stage `Dockerfile` model, `updated_at` (`TIMESTAMPTZ NOT NULL DEFAULT NOW()`) on all 5 tables, `CHECK` constraint on `deliveries.status`, `UNIQUE (event_id, endpoint_id)`, `total_attempt_count` + monotonic `delivery_attempts.attempt_number` with `UNIQUE (delivery_id, attempt_number)`, `src/bin/seed_tenant.rs`, `signing_secret` (`whsec_<hex>`) secret-once rule, atomic `INSERT ... ON CONFLICT DO NOTHING` event idempotency, `X-Delivery-Id` header, explicit `2s` connect / `5s` total timeout + SSRF protection, retry policy (`408`/`429`/`5xx` + non-transient `4xx` → `DEAD`, 1 initial + 6 retries = 7 total attempts per cycle), consistent JSON envelope + `X-Request-Id` + status codes, 6 tiered durable RabbitMQ retry queues (`deliveries.retry.1` … `deliveries.retry.6`), and `src/lib.rs` / `tests/` / `docs/API.md` / `README.md` entries.
+  - Updated `PROGRESS.md` to mark Phase `0.3` done. Docs-only change; no Rust code modified and no Cargo checks needed.
+  - **Next:** Phase `0.4 [BUILD]` — Docker Compose & Env Template (stop and ask user approval before creating `docker-compose.yml` and `.env.example` per global rule #4).
+- **2026-12-27 — Phase `0.4 [BUILD]` Completed:**
+  - Created `docker-compose.yml` with `postgres:18-alpine` (mount target `/var/lib/postgresql` per PostgreSQL 18 container layout, `TZ: UTC`, `pg_isready` healthcheck) and `rabbitmq:4-management-alpine` (`check_running && check_local_alarms` healthcheck), both with `restart: unless-stopped`, named volumes, isolated bridge network (`webhook_net`), localhost-bound ports by default, and required password interpolation (`:?`).
+  - Created `.env.example` covering app, PostgreSQL, RabbitMQ (noting `%2F` encoding for `/`), and retry/delivery/timeout/SSRF settings with placeholders only.
+  - Updated `PROGRESS.md` to mark Phase `0.4` complete.
+  - **Next:** Phase `0.5 [BUILD]` — Add latest stable dependencies to `Cargo.toml` (ask approval before adding packages per global rule #4).
 
