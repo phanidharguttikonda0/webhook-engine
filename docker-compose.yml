@@ -15,13 +15,13 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      test: [ "CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\"" ]
       interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 10s
+      timeout: 5s # if it takes longer than 5s, it marks it as failed
+      retries: 5 # marks the container as unhealthy after5 consecutive fails
+      start_period: 10s # gives the container 10s to start up before it starts failing healthchecks
     networks:
-      - webhook_net
+      - webhook_net # we running on one bridge network, so all containers can communicate with each other on the same network
 
   rabbitmq:
     image: rabbitmq:4-management-alpine
@@ -37,7 +37,7 @@ services:
     volumes:
       - rabbitmq_data:/var/lib/rabbitmq
     healthcheck:
-      test: ["CMD-SHELL", "rabbitmq-diagnostics -q check_running && rabbitmq-diagnostics -q check_local_alarms"]
+      test: [ "CMD-SHELL", "rabbitmq-diagnostics -q check_running && rabbitmq-diagnostics -q check_local_alarms" ]
       interval: 10s
       timeout: 10s
       retries: 5
@@ -54,4 +54,3 @@ volumes:
 networks:
   webhook_net:
     driver: bridge
-
