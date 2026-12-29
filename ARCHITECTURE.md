@@ -31,12 +31,14 @@ Instead of building and maintaining their own retry loops, queues, and logs, a c
 > **Conventions:** All 5 tables use UTC `TIMESTAMPTZ NOT NULL DEFAULT NOW()` for both `created_at` and `updated_at`.
 
 ### Table 1: `tenants`
-Stores each company using our service. We never store raw API keys—only their SHA-256 hash.
+Stores each company using our service. We never store raw API keys—only their SHA-256 hash. Payment/billing records (customer IDs, plans, invoices) belong in separate future tables rather than bloating `tenants`.
 
 | Column | Type | Notes |
 | :--- | :--- | :--- |
 | `id` | `UUID` | Primary key |
 | `name` | `TEXT` | Company name |
+| `contact_email` | `TEXT` | `NOT NULL`. Primary company contact email for ops alerts, key rotation, and future billing/payment integration (never logged in routine request logs) |
+| `contact_phone` | `TEXT` | `NOT NULL`. Primary company contact phone number for urgent ops/security/billing outreach (never logged in routine request logs) |
 | `api_key_hash` | `TEXT` | Unique, SHA-256 hash of `whk_<hex>` API key |
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT NOW()`. When the tenant was created |
 | `updated_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT NOW()`. When the tenant was last updated |
