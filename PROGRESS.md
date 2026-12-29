@@ -11,8 +11,8 @@
 
 ## Resume Here (For New Chats)
 
-- **Last completed phase:** `0.6 [DOCS]` — Write `README.md` Dependency Guide
-- **Next phase to start:** `0.7 [EXPLAIN]` — Consistent Client Response & Error Design
+- **Last completed phase:** `0.8 [BUILD]` — Config, Errors & Structured JSON Logging
+- **Next phase to start:** `1.1 [EXPLAIN]` — Schema Deep Dive & Replay Counter Math
 - **How to update after every phase:**
   1. Mark the finished phase `[x]` in its feature table.
   2. Update **Last completed phase** and **Next phase to start** right above.
@@ -24,9 +24,9 @@
 ## Project Summary & Current Ground-Truth State
 
 - **What we are building:** A production-style, learning-focused **Webhook Delivery Engine** in Rust (Edition 2024, Axum + Tokio, PostgreSQL via SQLx, RabbitMQ via Lapin, Reqwest) that ingests tenant events, matches subscribed endpoints, dispatches HMAC-SHA256-signed HTTP POST webhooks with 5s timeouts, retries transient failures using exponential backoff + ±15% jitter via 6 tiered RabbitMQ retry queues, logs every attempt, and supports inspecting and manually replaying `DEAD` deliveries.
-- **Completed code so far:** Module skeleton (`src/lib.rs`, `src/config.rs` stub, and `mod.rs` stubs under every layer folder), aligned `ARCHITECTURE.md`, `README.md` (overview, Docker commands, Cargo quality-check guide, plain-English table of all 24 crates, and project layout), production-ready `docker-compose.yml` (`postgres:18-alpine` + `rabbitmq:4-management-alpine` with healthchecks, named volumes, localhost-bound ports, and env-driven credentials), `.env.example`, and `Cargo.toml`/`Cargo.lock` with all 23 runtime dependencies + `wiremock` dev-dependency pinned and verified (`sqlx` pinned at `0.8.6` for installed `rustc 1.92.0` since `0.9.1` requires Rust `1.94.0`). `src/main.rs` is still the default `Hello, world!` stub, and no migrations, `Dockerfile`, or `docs/API.md` exist yet.
-- **Current repo folders under `src/`:** `config.rs`, `lib.rs`, `main.rs`, plus `controllers/`, `db/`, `domain/`, `errors/`, `middlewares/`, `models/`, `queue/` (with nested `queue/worker/`), `routes/`, `services/` (each with a `mod.rs` stub).
-- **Exact current step:** Completed **Phase `0.6 [DOCS]`** (`README.md` written). Next step is **Phase `0.7 [EXPLAIN]`** (Consistent Client Response & Error Design).
+- **Completed code so far:** Module skeleton (`src/lib.rs` and `mod.rs` stubs under every layer folder), typed validated `src/config.rs` (with redacted `Debug` for `DATABASE_URL`/`RABBITMQ_URL` and `tracing-subscriber` JSON/pretty init), `src/errors/app_error.rs` (typed `AppError`, `ApiErrorBody`, `IntoResponse` status mapping, `X-Request-Id` helper, zero internal error leaks), aligned `ARCHITECTURE.md`, `README.md` (overview, Docker commands, Cargo quality-check guide, plain-English table of all 24 crates, and project layout), production-ready `docker-compose.yml` (`postgres:18-alpine` + `rabbitmq:4-management-alpine` with healthchecks, named volumes, localhost-bound ports, and env-driven credentials), `.env.example`, and `Cargo.toml`/`Cargo.lock` with all 23 runtime dependencies + `wiremock` dev-dependency pinned and verified (`sqlx` pinned at `0.8.6` for installed `rustc 1.92.0` since `0.9.1` requires Rust `1.94.0`). `src/main.rs` is still the default `Hello, world!` stub, and no migrations, `Dockerfile`, or `docs/API.md` exist yet.
+- **Current repo folders under `src/`:** `config.rs`, `lib.rs`, `main.rs`, plus `controllers/`, `db/`, `domain/`, `errors/` (`app_error.rs`), `middlewares/`, `models/`, `queue/` (with nested `queue/worker/`), `routes/`, `services/` (each with a `mod.rs` stub).
+- **Exact current step:** Completed **Phase `0.8 [BUILD]`** (Config, Errors & Structured JSON Logging). Next step is **Phase `1.1 [EXPLAIN]`** (Schema Deep Dive & Replay Counter Math).
 - **Rule for future sessions:** Never assume a file, migration, crate, or endpoint exists unless its `[BUILD]` or `[DOCS]` checkbox below is checked `[x]`.
 
 ---
@@ -61,8 +61,8 @@
 | **0.4** | [x] | `[BUILD]` | **Docker Compose & Env Template** | Add production-ready `docker-compose.yml` (latest stable PostgreSQL + RabbitMQ with management UI, healthchecks, named volumes, restart policies, env-driven credentials) and `.env.example`. *(Ask approval before writing infra files per global rule #4.)* |
 | **0.5** | [x] | `[BUILD]` | **Add Latest Stable Dependencies to `Cargo.toml`** | Pin latest stable compatible versions of: `axum`, `tokio`, `tower`, `tower-http`, `sqlx`, `lapin`, `futures-util`, `reqwest` (rustls), `serde`, `serde_json`, `uuid`, `chrono`, `sha2`, `hmac`, `hex`, `rand`, `subtle`, `thiserror`, `dotenvy`, `url`, `tracing`, `tracing-subscriber`, `tokio-util`, and dev-dep `wiremock`. Verify `cargo check --all-targets`. |
 | **0.6** | [x] | `[DOCS]` | **Write `README.md` Dependency Guide** | Create `README.md` explaining the project overview, local/prod Docker commands, and a **simple-English table covering every single crate** in `Cargo.toml` (what it does and why we picked it over alternatives). |
-| **0.7** | [ ] | `[EXPLAIN]` | **Consistent Client Response & Error Design** | Explain the standardized JSON success/error envelope, HTTP status code mapping (`200`, `201`, `202`, `400`, `401`, `404`, `409`, `413`, `422`, `500`, `503`), `X-Request-Id` tracing, and why raw SQL/broker errors must never leak to clients. |
-| **0.8** | [ ] | `[BUILD]` | **Config, Errors & Structured JSON Logging** | Implement `src/config.rs` (typed validation + redacted `Debug`), `src/errors/app_error.rs` (standard JSON error envelope via `IntoResponse`), and `tracing_subscriber` JSON setup. Add unit tests for validation, redaction, and HTTP status mapping. |
+| **0.7** | [x] | `[EXPLAIN]` | **Consistent Client Response & Error Design** | Explain the standardized JSON success/error envelope, HTTP status code mapping (`200`, `201`, `202`, `400`, `401`, `404`, `409`, `413`, `422`, `500`, `503`), `X-Request-Id` tracing, and why raw SQL/broker errors must never leak to clients. |
+| **0.8** | [x] | `[BUILD]` | **Config, Errors & Structured JSON Logging** | Implement `src/config.rs` (typed validation + redacted `Debug`), `src/errors/app_error.rs` (standard JSON error envelope via `IntoResponse`), and `tracing_subscriber` JSON setup. Add unit tests for validation, redaction, and HTTP status mapping. |
 
 ## Feature 1 — Database Schema, Migrations & Pool
 
@@ -195,4 +195,13 @@
   - Created `README.md` covering the project overview, documentation links, prerequisites, Docker Compose quickstart & lifecycle commands, a Cargo commands & quality-checks guide (`cargo fetch`, `cargo check --all-targets`, `cargo fmt --check`, `cargo fmt`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, plus extra helpful commands), a plain-English dependency table for all 24 crates in `Cargo.toml` (23 runtime + `wiremock` dev-dep), and the one-way project layout.
   - Updated `PROGRESS.md` to mark Phase `0.6` complete. Docs-only phase; no Rust code modified.
   - **Next:** Phase `0.7 [EXPLAIN]` — Consistent Client Response & Error Design.
+- **2026-12-29 — Phase `0.7 [EXPLAIN]` Completed:**
+  - Explained the standardized JSON success/error response envelope (with `request_id` and machine-readable `error.code`), the exact HTTP status code mapping (`200`, `201`, `202`, `400`, `401`, `404`, `409`, `413`, `422`, `500`, `503`), end-to-end `X-Request-Id` correlation tracing, and why raw SQL/RabbitMQ/internal errors must never leak to clients.
+  - **Files modified:** `PROGRESS.md` only (no code or config changes).
+  - **Next:** Phase `0.8 [BUILD]` — Config, Errors & Structured JSON Logging.
+- **2026-12-29 — Phase `0.8 [BUILD]` Completed:**
+  - Implemented `src/config.rs` with typed `Config` + `ConfigError`, injectable `Config::from_lookup` (parallel-safe tests without mutating env vars), URL scheme/host validation without leaking credentials, timeout consistency check (`HTTP_TOTAL_TIMEOUT_SECS >= HTTP_CONNECT_TIMEOUT_SECS`), redacted `Debug` impl (`[REDACTED]` for `database_url` and `rabbitmq_url`), and `init_tracing` (`tracing-subscriber` JSON default with flattened fields and current span, plus `pretty` option).
+  - Implemented `src/errors/app_error.rs` and re-exports in `src/errors/mod.rs` with `AppError`, `AppResult`, `ApiErrorBody`, `ApiErrorDetail`, `REQUEST_ID_HEADER`, safe `IntoResponse` status mapping (`400`, `401`, `404`, `409`, `413`, `422`, `500`, `503`), `into_response_with_request_id`, and internal-only `tracing::error!` logging so SQL/broker/internal details never leak to clients.
+  - Verified 11 unit tests pass (`cargo clippy --all-targets -- -D warnings` pass with 0 warnings, `cargo test` pass 11/11). Note: `cargo fmt --check` passes on all files touched in Phase `0.8`, while pre-existing Phase `0.2` stub files still have trailing blank lines.
+  - **Next:** Phase `1.1 [EXPLAIN]` — Schema Deep Dive & Replay Counter Math.
 
