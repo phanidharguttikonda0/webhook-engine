@@ -4,7 +4,7 @@ A learning-focused, production-style **Webhook Delivery Engine** written in **Ru
 
 Companies (**tenants**) send events (like `order.paid`) to our API. The engine finds matching subscribed URLs, sends **HMAC-SHA256-signed** HTTP `POST` webhooks with strict timeouts, automatically retries transient failures with **exponential backoff + ±15% jitter** using **6 tiered RabbitMQ retry queues**, records every HTTP attempt in PostgreSQL, and lets tenants inspect and manually replay permanently failed (`DEAD`) deliveries.
 
-> **Current Status:** Foundation phase (`0.6`). The module skeleton, Docker Compose stack (`postgres` + `rabbitmq`), `.env.example`, and `Cargo.toml` dependencies are ready. Migrations, API routes, background workers, and the `Dockerfile` are built in upcoming phases tracked in [PROGRESS.md](PROGRESS.md).
+> **Current Status:** Feature 1 complete (`1.10`) — Config, error envelope, structured JSON logging, all 5 reversible SQL migrations (verified live `UP → DOWN → UP` on PostgreSQL 18), DB pool + row models, `src/domain/api_key.rs` (`2.1`), and `src/bin/seed_tenant.rs` are ready. Next up: Feature 2 pure domain modules (`signature`, `retry`, `url_guard`, `delivery`). Full roadmap in [PROGRESS.md](PROGRESS.md).
 
 ---
 
@@ -117,6 +117,84 @@ If any step fails, the `&&` chain stops immediately so you can fix that step fir
 
 ---
 
+## Database Schema & Replay Counter Invariant
+
+All 5 tables live in [migrations/](migrations/) as paired, reversible SQLx migrations (`0001`–`0005`), use UTC `TIMESTAMPTZ NOT NULL DEFAULT NOW()` for `created_at` and `updated_at`, and omit `ON DELETE CASCADE` on foreign keys so accidental deletes cannot wipe delivery audit history.
+
+| Table | Purpose | Key Constraints & Indexes |
+| :--- | :--- | :--- |
+| **`tenants`** | Companies using the service (required contact info + API key hash) | `contact_email NOT NULL`, `contact_phone NOT NULL` (not `UNIQUE` so one team can own multiple tenants), `api_key_hash TEXT NOT NULL UNIQUE` |
+| **`endpoints`** | Tenant-registered webhook destination URLs and subscriptions | `tenant_id FK → tenants(id)`, `subscribed_events TEXT[] NOT NULL`, `is_active DEFAULT TRUE`, B-tree `idx_endpoints_tenant_id`, **GIN `idx_endpoints_subscribed_events`** |
+| **`events`** | Immutable record of ingested tenant events | `tenant_id FK → tenants(id)`, `payload JSONB`, **`UNIQUE (tenant_id, idempotency_key)`**, `idx_events_tenant_created_at (tenant_id, created_at DESC)` |
+| **`deliveries`** | One dispatch task per `(event, endpoint)` pair | `status TEXT` + `CHECK (status IN ('PENDING', 'RETRYING', 'SUCCESS', 'DEAD'))`, `attempt_count >= 0`, `total_attempt_count >= 0`, **`total_attempt_count >= attempt_count`**, **`UNIQUE (event_id, endpoint_id)`**, indexes on `event_id`, `endpoint_id`, `(status, next_attempt_at)`, `created_at DESC` |
+| **`delivery_attempts`** | Audit log of every outbound HTTP call | `delivery_id FK → deliveries(id)`, monotonic `attempt_number >= 1`, `latency_ms >= 0`, **`UNIQUE (delivery_id, attempt_number)`** |
+
+### Why `TEXT` + `CHECK`, GIN, and `UNIQUE (event_id, endpoint_id)`?
+
+- **`TEXT` + `CHECK` vs Postgres `ENUM`:** Same database-level integrity, easier to modify in migrations, human-readable in `psql`, and zero custom-type boilerplate in SQLx.
+- **GIN index on `subscribed_events` (`TEXT[]`):** Lets PostgreSQL jump directly to endpoints whose array contains a given `event_type` (via `@>`) instead of scanning every row.
+- **`UNIQUE (event_id, endpoint_id)`:** Makes fan-out idempotent under RabbitMQ's at-least-once delivery (`INSERT ... ON CONFLICT DO NOTHING`).
+- **Sensitive field redaction:** `TenantRow` (`contact_email`, `contact_phone`, `api_key_hash`), `EndpointRow` (`signing_secret`), and `EventRow` (`payload`) redact sensitive fields in `Debug` output so they cannot leak into routine logs.
+
+### Replay Counter Invariant (`attempt_count` vs `total_attempt_count`)
+
+Each cycle allows **1 initial attempt + 6 retries = 7 total attempts**. Tracking per-cycle and lifetime counts separately lets manual replays refill the retry budget without losing audit history:
+
+- **`deliveries.attempt_count`** — attempts in the **current cycle**; **reset to `0`** on manual replay (`POST /v1/deliveries/:id/replay`).
+- **`deliveries.total_attempt_count`** — **lifetime total** attempts; **never reset**.
+- **`delivery_attempts.attempt_number`** — **monotonic** per delivery (`1, 2, 3, ...`), matching `total_attempt_count` so `UNIQUE (delivery_id, attempt_number)` never collides across replays.
+
+| Event | `status` | `attempt_count` | `total_attempt_count` | `attempt_number` logged |
+| :--- | :--- | :---: | :---: | :---: |
+| Created by fan-out | `PENDING` | `0` | `0` | — |
+| Tries 1–6 fail (`5xx`/`429`/`408`/timeout) | `RETRYING` | `1` → `6` | `1` → `6` | `1` → `6` (queued to `deliveries.retry.{attempt_count}`) |
+| Try 7 fails | `DEAD` | `7` | `7` | `7` (`7 <= 6` is false → stop) |
+| Manual replay | `PENDING` | **`0`** | **`7`** *(kept)* | — |
+| Try 8 succeeds (`2xx`) | `SUCCESS` | `1` | `8` | **`8`** |
+
+---
+
+## API Key Architecture & Tenant Seeding
+
+There is **no public `POST /v1/tenants` endpoint** in V1. Exposing unauthenticated signup without email verification, rate limits, quotas, or billing would invite abuse; instead, tenants are provisioned by an operator using `src/bin/seed_tenant.rs`.
+
+### Generation vs Storage
+
+1. **Generate randomly (CSPRNG):** `src/domain/api_key.rs` fills 32 bytes from the OS CSPRNG (`rand::rngs::SysRng`) and encodes them as `whk_<64 lowercase hex>` (**256 bits of entropy**). The `whk_` prefix helps humans and secret scanners spot leaks immediately.
+2. **Hash before storing (SHA-256):** Only the deterministic, one-way **SHA-256** hex digest is saved in `tenants.api_key_hash`.
+   - *Why SHA-256 instead of `bcrypt` / `Argon2`?* Password hashes are intentionally slow to protect short, guessable human passwords. A 256-bit random API key cannot be brute-forced or dictionary-attacked, so fast SHA-256 stays safe while verifying every `/v1/*` request in microseconds via a single `UNIQUE` B-tree lookup.
+3. **Shown once:** Because SHA-256 is one-way, the raw key is printed **only once** at creation and can never be recovered from PostgreSQL. Lost or leaked keys are **rotated** (new key generated, stored hash replaced).
+4. **Constant-time checks:** In-memory comparisons use `subtle::ConstantTimeEq` to avoid timing side-channels.
+
+*(Note: `whk_...` API keys differ from per-endpoint `whsec_...` HMAC signing secrets, which sign — not encrypt — outgoing webhooks so receivers can verify authenticity and integrity; covered in Phase `2.2`.)*
+
+### Verify Migrations & Seed a Tenant
+
+1. **Verify migrations against live PostgreSQL (`UP → DOWN → UP`):**
+
+   Runs inside an isolated temporary schema (`test_migrations_<uuid>`) that is dropped when finished, leaving `public` untouched (reads `TEST_DATABASE_URL`, or falls back to `DATABASE_URL` from `.env`):
+
+   ```bash
+   cargo test --test migrations_test -- --ignored --nocapture
+   ```
+
+2. **Apply migrations to the `public` schema:**
+
+   Migrations are embedded via `sqlx::migrate!("./migrations")` in [src/db/pool.rs](src/db/pool.rs) (`run_migrations` / `revert_migrations`). Automatic startup migration runs when `src/main.rs` is wired in **Phase `10.2`**.
+
+3. **Seed a tenant** *(once migrations are applied to `public`)*:
+
+   ```bash
+   cargo run --bin seed_tenant -- \
+     --name "Acme" \
+     --email "ops@acme.com" \
+     --phone "+15550100"
+   ```
+
+   Prints `Tenant ID`, `Name`, and the raw `whk_...` API key **once** to stdout (never prints `email`, `phone`, `api_key_hash`, or `DATABASE_URL`).
+
+---
+
 ## Dependency Guide (Plain-English)
 
 Every crate listed in [Cargo.toml](Cargo.toml), what it does in this project, and why we chose it over alternatives.
@@ -167,15 +245,18 @@ Code flows strictly in one direction:
 | :--- | :--- |
 | `src/lib.rs` | Thin library crate exposing modules for clean integration tests in `tests/` |
 | `src/main.rs` | Binary entry point (currently stubbed; full wiring in Phase `10.2`) |
+| `src/bin/seed_tenant.rs` | Operator CLI to provision a tenant and print its raw `whk_...` API key once |
 | `src/config.rs` | Typed environment configuration loading and validation |
 | `src/domain/` | Pure Rust business logic with zero I/O (API keys, HMAC, retry math, SSRF guards) |
 | `src/errors/` | Typed errors and HTTP JSON envelope mapping |
 | `src/models/` | Shared database row structs and API request/response DTOs |
-| `src/db/` | PostgreSQL pool and SQLx query repositories |
+| `src/db/` | PostgreSQL pool, embedded migrations, and SQLx query repositories |
 | `src/queue/` | RabbitMQ connection, topology setup, typed messages, and publisher |
 | `src/queue/worker/` | Background Fan-Out and Delivery workers (never imports `routes/` or `controllers/`) |
 | `src/services/` | Core workflows and database transaction orchestration |
 | `src/controllers/` | HTTP request parsing and response formatting (never runs SQL directly) |
 | `src/middlewares/` | Auth and `X-Request-Id` tracing middlewares |
 | `src/routes/` | Route definitions attaching middlewares and controllers |
+| `migrations/` | Paired, reversible SQLx migrations (`0001`–`0005` `.up.sql` / `.down.sql`) |
+| `tests/` | Integration tests importing from `webhook_engine` (`migrations_test.rs`) |
 
